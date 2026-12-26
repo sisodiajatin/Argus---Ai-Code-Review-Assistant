@@ -176,6 +176,26 @@ class TestDashboardAuth:
         monkeypatch.setenv("DASHBOARD_ALLOWED_USERS", "alice")
         assert client.get("/api/dashboard/stats").status_code == 401
 
+    @pytest.mark.parametrize("origin,blocked", [
+        ("https://evil.example", True),
+        ("https://testserver.evil.example", True),
+        ("null", True),  # sandboxed iframe
+        ("http://testserver", False),  # dashboard served by this app
+        ("https://argus.example.com", False),  # PUBLIC_URL
+        ("https://dash.example.com", False),  # FRONTEND_URL
+        ("http://localhost:5173", False),  # vite dev server
+        (None, False),  # not a browser
+    ])
+    def test_cross_site_writes_are_blocked(self, auth_env, client, monkeypatch, origin, blocked):
+        monkeypatch.setenv("PUBLIC_URL", "https://argus.example.com")
+        monkeypatch.setenv("FRONTEND_URL", "https://dash.example.com")
+        _login(client, "alice")
+        headers = {"Origin": origin} if origin else {}
+        response = client.post("/api/dashboard/reviews/999999/re-review", headers=headers)
+        # 404 = got past the origin check and login to the (missing) review
+        assert response.status_code == (403 if blocked else 404)
+        assert client.get("/api/dashboard/stats", headers=headers).status_code == 200
+
     def test_oauth_state_is_single_use(self, auth_env, client):
         login = client.get("/auth/github/login", follow_redirects=False)
         from urllib.parse import parse_qs, urlparse

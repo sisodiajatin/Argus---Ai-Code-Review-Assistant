@@ -130,6 +130,12 @@ class ServerSettings(BaseAppSettings):
         return {u.strip().lower() for u in self.dashboard_allowed_users.split(",") if u.strip()}
 
     @property
+    def allowed_origins(self) -> list[str]:
+        """Origins the dashboard may call the API from (dev servers + FRONTEND_URL)."""
+        origins = ["http://localhost:5173", "http://localhost:4173", "http://localhost:3000", self.frontend_url]
+        return [origin for origin in origins if origin]
+
+    @property
     def effective_session_secret(self) -> str:
         """Session signing key, kept separate from the webhook secret."""
         if self.session_secret:
