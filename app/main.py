@@ -20,7 +20,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.webhooks import router as webhooks_router
 from app.api.health import router as health_router
-from app.api.auth import require_user, router as auth_router
+from app.api.auth import require_trusted_origin, require_user, router as auth_router
 from app.api.dashboard import router as dashboard_router
 from app import __version__
 from app.config import ensure_sqlite_dir, get_settings
@@ -118,16 +118,7 @@ def create_app(build_dir: Path | None = None) -> FastAPI:
     # CORS middleware for React frontend (dev server + production)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            origin
-            for origin in (
-                "http://localhost:5173",
-                "http://localhost:4173",
-                "http://localhost:3000",
-                settings.frontend_url,
-            )
-            if origin
-        ],
+        allow_origins=settings.allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -152,7 +143,7 @@ def create_app(build_dir: Path | None = None) -> FastAPI:
         dashboard_router,
         prefix="/api",
         tags=["dashboard"],
-        dependencies=[Depends(require_user)],
+        dependencies=[Depends(require_trusted_origin), Depends(require_user)],
     )
 
     # Auth router (no /api prefix — used by OAuth redirects)

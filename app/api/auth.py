@@ -3,7 +3,7 @@
 import logging
 import secrets
 from datetime import datetime, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -182,6 +182,24 @@ def require_user(request: Request) -> dict | None:
     if not user or not is_user_allowed(user["username"], settings):
         raise HTTPException(status_code=401, detail="Login required")
     return user
+
+
+def require_trusted_origin(request: Request) -> None:
+    """Dependency blocking cross-site request forgery on the dashboard API.
+
+    The session cookie is SameSite=None when the dashboard is hosted on another
+    site, so other sites could make a logged-in browser send writes. Browsers
+    always attach Origin to cross-site writes; a missing Origin means the
+    request did not come from another website (e.g. curl).
+    """
+    origin = request.headers.get("origin")
+    if request.method in ("GET", "HEAD", "OPTIONS") or origin is None:
+        return
+    settings = get_settings()
+    # PUBLIC_URL covers proxies that rewrite the Host header.
+    own_hosts = {request.headers.get("host", ""), urlsplit(settings.public_url).netloc} - {""}
+    if origin not in settings.allowed_origins and urlsplit(origin).netloc not in own_hosts:
+        raise HTTPException(status_code=403, detail="Cross-site request blocked")
 
 
 @router.get("/auth/me")
